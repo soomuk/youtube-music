@@ -3,7 +3,6 @@ import { MAX_ART, MAX_AUDIO, clean, webURL, mediaName, inputLink, uid } from './
 const audioExtension = /\.(?:mp3|m4a|aac|wav|oga|ogg|opus|flac|webm|aif|aiff|mp4)$/i;
 export function validateFile(file) {
   if (!file?.size) throw new Error('비어 있는 파일은 추가할 수 없습니다.');
-  if (file.size > MAX_AUDIO) throw new Error('한 곡은 50 MB까지 저장할 수 있습니다.');
   if (!file.type.startsWith('audio/') && !audioExtension.test(file.name)) throw new Error('MP3 또는 브라우저가 지원하는 오디오 파일을 선택하세요.');
 }
 const syncInt = (bytes,at) => (bytes[at]<<21) | (bytes[at+1]<<14) | (bytes[at+2]<<7) | bytes[at+3];

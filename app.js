@@ -584,7 +584,7 @@ function openAdd(mode='youtube') {
   }
   box.append(choices);
   if (mode === 'file') {
-    box.append(el('p','dialog-note','기기에 있는 오디오를 선택하세요. 여러 곡을 한 번에 가져올 수 있고, 가져온 곡은 인터넷 없이 재생할 수 있습니다. 곡당 50 MB까지 지원합니다.'));
+    box.append(el('p','dialog-note','기기에 있는 오디오를 선택하세요. 여러 곡을 한 번에 가져올 수 있고, 가져온 곡은 인터넷 없이 재생할 수 있습니다.'));
     box.append(action('파일 선택','pick-files',{symbol:'download',cls:'button primary'}));
     return;
   }
