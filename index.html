@@ -97,6 +97,10 @@
         <div id="video-host"></div>
         <p id="video-placeholder" hidden>재생을 누르면 YouTube 영상이 열립니다.</p>
       </div>
+      <div id="video-actions" class="video-actions" hidden>
+        <button id="video-download" type="button" class="button video-download" data-action="youtube-download"><svg aria-hidden="true"><use href="#i-download"/></svg>음원 다운로드</button>
+        <a id="video-link" class="text-button" target="_blank" rel="noopener">YouTube에서 열기</a>
+      </div>
       <div class="now-track">
         <div><h3 id="now-title">선택된 곡 없음</h3><p id="now-artist"></p></div>
         <button class="icon favorite-button" id="now-like" data-action="like-current" aria-label="즐겨찾기" aria-pressed="false" title="즐겨찾기"><svg><use href="#i-heart"/></svg></button>

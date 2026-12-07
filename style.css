@@ -961,6 +961,20 @@ svg {
   margin-top: 6px;
 }
 
+.video-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  margin: 10px 0 14px;
+}
+
+.video-download {
+  background: #d6e5c21a;
+  border-color: #d6e5c252;
+  color: var(--green);
+}
+
 .up-next {
   border-top: 1px solid var(--line);
   margin-top: 12px;
@@ -1171,7 +1185,7 @@ dialog::backdrop {
   min-width: 0;
 }
 
-#dialog-body input:not([type=checkbox]),#dialog-body select {
+#dialog-body input:not([type=checkbox],[type=radio]),#dialog-body select {
   width: 100%;
   background: #141b15;
   color: var(--fg);
@@ -1179,6 +1193,156 @@ dialog::backdrop {
   border-radius: 8px;
   padding: 10px 11px;
   min-height: 45px;
+}
+
+.mp3-quality {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.mp3-quality legend {
+  margin-bottom: 7px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+#dialog-body .mp3-quality label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid #ffffff27;
+  border-radius: 8px;
+  padding: 7px 9px;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+#dialog-body .mp3-quality label:has(input:checked) {
+  border-color: var(--green);
+  background: #d6e5c212;
+}
+
+.mp3-quality input {
+  accent-color: var(--green);
+  margin: 0;
+}
+
+.mp3-progress,.mp3-complete {
+  border: 1px solid #d6e5c235;
+  border-radius: 13px;
+  padding: 13px;
+  margin: 12px 0;
+  background: linear-gradient(130deg,#d6e5c214,#ffffff05);
+  animation: mp3-appear .22s ease-out both;
+}
+
+.mp3-progress-heading,.mp3-complete {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.mp3-progress-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: #d6e5c21a;
+  color: var(--green);
+}
+
+.mp3-progress-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.mp3-progress[data-stage="converting"] .mp3-progress-icon svg {
+  animation: mp3-disc 2.8s linear infinite;
+}
+
+.mp3-progress:is([data-stage="downloading"],[data-stage="receiving"]) .mp3-progress-icon svg {
+  animation: mp3-arrow 1.4s ease-in-out infinite;
+}
+
+.mp3-progress-details {
+  min-width: 0;
+}
+
+#dialog-body .mp3-progress-label {
+  margin: 0;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.mp3-progress-details small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mp3-meter {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  margin: 13px 0 8px;
+  background: #d6e5c222;
+}
+
+.mp3-meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg,#92b18e,#e1efc9);
+  transition: width .26s ease-out;
+}
+
+.mp3-meter:not([data-determinate]) .mp3-meter-fill {
+  width: 30%;
+  animation: mp3-scan 1.5s ease-in-out infinite;
+}
+
+.mp3-progress-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#dialog-body .mp3-progress-stats {
+  margin: 0;
+  color: var(--green);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mp3-progress-footer .button {
+  min-height: 40px;
+}
+
+@keyframes mp3-appear {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes mp3-disc {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mp3-arrow {
+  50% { transform: translateY(2px); }
+}
+
+@keyframes mp3-scan {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(335%); }
 }
 
 #dialog-body form .button.primary {

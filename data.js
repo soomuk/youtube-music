@@ -54,6 +54,7 @@ export const hasOffline = track => Boolean(track && (track.source === 'demo' || 
 export const sourceLabel = track => ({demo:'Still 오리지널',youtube:'YouTube',remote:'오디오 링크',local:'내 파일'})[track.source];
 export function errorText(error) {
   if (error.name === 'QuotaExceededError') return '브라우저 저장 공간이 부족합니다. 설정에서 사용량을 확인하고 저장한 음악을 정리한 뒤 다시 시도하세요.';
+  if (error.name === 'NotReadableError') return '파일을 읽을 수 없습니다. 파일 앱에서 기기로 내려받은 뒤 다시 선택하세요.';
   if (['InvalidStateError','UnknownError','AbortError','SecurityError','DatabaseUnavailable'].includes(error.name)) return '브라우저에서 저장소에 접근할 수 없습니다. 창을 다시 열거나 브라우저의 사이트 데이터 설정을 확인하세요.';
   return error.message || '처리 중 오류가 발생했습니다. 다시 시도하세요.';
 }
@@ -170,17 +171,39 @@ export async function editTrack(id, fn) {
   });
 }
 export async function saveFile(id, file, tags, newTrack) {
-  await change(['tracks','files','art'],async store => {
+  const mime = !file.type.startsWith('audio/') && /\.mp3$/i.test(file.name) ? 'audio/mpeg' : file.type;
+  const record = {id,blob:file.slice(0,file.size,mime),name:file.name,mime};
+  const fileRev = uid();
+  return change(['tracks','files','art'],async store => {
     const track = newTrack || await store.get('tracks',id);
     if (!track) throw new Error('보관함에서 곡을 찾을 수 없습니다.');
     if (newTrack?.source === 'remote' && (await store.all('tracks')).some(item => item.url === newTrack.url)) {
       throw new Error('이미 라이브러리에 있는 MP3 주소입니다.');
     }
-    store.put('files',{id,blob:file,name:file.name,mime:file.type});
+    store.put('files',record);
     if (tags.art) store.put('art',{id,blob:tags.art});
     else store.delete('art',id);
-    store.put('tracks',{...track, fileSize:file.size, embeddedArt:Boolean(tags.art), fileRev:uid()});
+    const saved = {...track,fileSize:file.size,embeddedArt:Boolean(tags.art),fileRev};
+    store.put('tracks',saved);
+    return saved;
   });
+}
+export async function updateFileTags(saved, tags, useText) {
+  if (!tags.art && !(useText && (tags.title || tags.artist))) return false;
+  const updated = await transaction(['tracks','art'],'readwrite',async store => {
+    const track = await store.get('tracks',saved.id);
+    if (track?.fileRev !== saved.fileRev) return false;
+    if (tags.art) store.put('art',{id:track.id,blob:tags.art});
+    store.put('tracks',{
+      ...track,
+      title:useText && tags.title && track.title === saved.title ? tags.title : track.title,
+      artist:useText && tags.artist && track.artist === saved.artist ? tags.artist : track.artist,
+      embeddedArt:Boolean(tags.art)
+    });
+    return true;
+  });
+  if (updated) channel?.postMessage('changed');
+  return updated;
 }
 export async function removeFile(id) {
   await change(['tracks','files','art'],async store => {

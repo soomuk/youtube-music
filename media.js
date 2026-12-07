@@ -1,4 +1,4 @@
-import { MAX_ART, MAX_AUDIO, clean, webURL, mediaName, inputLink } from './data.js';
+import { MAX_ART, MAX_AUDIO, clean, webURL, mediaName, inputLink, uid } from './data.js';
 
 const audioExtension = /\.(?:mp3|m4a|aac|wav|oga|ogg|opus|flac|webm|aif|aiff|mp4)$/i;
 export function validateFile(file) {
@@ -81,6 +81,71 @@ export async function fetchMP3(raw, signal) {
     throw new Error('MP3 주소에 접속할 수 없습니다. CORS 권한과 리디렉션 여부를 확인하거나 원본에서 파일을 받아 가져오세요.');
   }
   if (!response.ok) throw new Error('원본 서버에서 MP3를 받지 못했습니다. HTTP ' + response.status);
+  let name = mediaName(url);
+  if (!/\.mp3$/i.test(name)) name += '.mp3';
+  return readMP3(response,name);
+}
+
+export async function fetchYouTubeMP3(endpoint, key, track, quality, title, signal, onProgress) {
+  const authorization = key ? {Authorization:'Bearer '+key} : {};
+  const options = {credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'};
+  const progressId = onProgress ? uid().replaceAll('-','') : undefined;
+  const watcher = new AbortController();
+  let timer;
+  if (progressId) {
+    const progressURL = new URL(endpoint);
+    progressURL.pathname += '/progress/'+progressId;
+    const poll = async () => {
+      try {
+        const response = await fetch(progressURL,{...options,headers:authorization,signal:watcher.signal});
+        if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+          const progress = await response.json();
+          if (!watcher.signal.aborted) onProgress(progress);
+        }
+      } catch {}
+      if (!watcher.signal.aborted) timer = setTimeout(poll,450);
+    };
+    timer = setTimeout(poll,180);
+  }
+  let response;
+  try {
+    response = await fetch(endpoint,{
+      ...options,method:'POST',signal,
+      headers:{'Content-Type':'application/json',...authorization},
+      body:JSON.stringify({videoId:track.videoId,quality,progressId})
+    });
+  } catch(error) {
+    if (signal.aborted) throw error;
+    throw new Error('변환 서버에 연결하지 못했습니다. 서버 주소와 인터넷 연결을 확인하세요.');
+  } finally {
+    clearTimeout(timer);
+    watcher.abort();
+  }
+  if (!response.ok) {
+    const messages = {
+      401:'변환 서버의 접속 키를 확인하세요.',
+      403:'변환 서버에서 이 앱 주소의 요청을 허용해 주세요.',
+      404:'변환 서버 주소를 설정해 주세요.',
+      405:'변환 서버 주소를 설정해 주세요.',
+      413:'한 곡은 50 MB까지 저장할 수 있습니다.',
+      422:'이 영상의 음원을 가져올 수 없습니다. 영상 공개 상태와 재생 시간을 확인하세요.',
+      429:'변환 서버가 사용 중입니다. 잠시 뒤 다시 시도하세요.',
+      503:'변환 서버를 사용할 수 없습니다. 서버 설정을 확인하세요.',
+      504:'변환 시간이 초과되었습니다. 다시 시도하세요.'
+    };
+    throw new Error(messages[response.status] || 'MP3 변환에 실패했습니다. 다시 시도하세요.');
+  }
+  const header = response.headers.get('content-disposition') || '';
+  const encoded = header.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  let name = header.match(/filename="([^"]+)"/i)?.[1] || title+'.mp3';
+  if (encoded) {
+    try { name = decodeURIComponent(encoded); } catch {}
+  }
+  onProgress?.({stage:'receiving'});
+  return readMP3(response,name,onProgress);
+}
+
+async function readMP3(response,name,onProgress) {
   const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const allowed = ['audio/mpeg','audio/mp3','audio/x-mpeg','audio/x-mp3','application/octet-stream','binary/octet-stream',''];
   if (!allowed.includes(type)) { response.body?.cancel().catch(() => {}); throw new Error('직접 MP3 응답이 아닙니다. 서버에서 보낸 파일 형식을 확인하세요.'); }
@@ -89,6 +154,7 @@ export async function fetchMP3(raw, signal) {
   if (!response.body) throw new Error('브라우저에서 MP3 응답을 읽을 수 없습니다.');
   const reader = response.body.getReader(), chunks = [];
   let bytes = 0;
+  let lastUpdate = -Infinity;
   const first = new Uint8Array(3);
   try {
     for (;;) {
@@ -99,6 +165,10 @@ export async function fetchMP3(raw, signal) {
       if (bytes > MAX_AUDIO) throw new Error('한 곡은 50 MB까지 저장할 수 있습니다.');
       if (bytes >= 3 && !((first[0] === 73 && first[1] === 68 && first[2] === 51) || (first[0] === 255 && (first[1] & 224) === 224))) throw new Error('응답에서 MP3 형식을 확인할 수 없습니다.');
       chunks.push(value);
+      if (onProgress && performance.now() - lastUpdate >= 100) {
+        lastUpdate = performance.now();
+        onProgress({stage:'receiving',bytes,total:advertisedSize});
+      }
     }
   } catch(error) {
     reader.cancel().catch(() => {});
@@ -106,8 +176,6 @@ export async function fetchMP3(raw, signal) {
     throw error;
   } finally { reader.releaseLock(); }
   if (bytes < 3) throw new Error('빈 파일을 받았습니다.');
-  let name = mediaName(url);
-  if (!/\.mp3$/i.test(name)) name += '.mp3';
   return new File(chunks,name,{type:'audio/mpeg'});
 }
 export function download(blob,name) {
