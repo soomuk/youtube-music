@@ -54,10 +54,7 @@ let view = 'library', filter = 'all', query = '', editingOrder = false, drag = n
 let storageReady = false, revision = 0, expanded = false, dialogType = '', dialogId = '', dialogReturnFocus;
 let toastTimer, installEvent, swRegistration, fileTarget, fileIntent, storageFailure = '';
 let saveBusy = false, seekDragging = false;
-let fileTagQueue = Promise.resolve(), mp3Request, mp3Access;
-const mp3KeyId = 'still-music:mp3-key:' + new URL('./',location.href).pathname;
-try { mp3Access = JSON.parse(sessionStorage.getItem(mp3KeyId)); } catch {}
-const mp3Key = origin => mp3Access?.origin === origin ? mp3Access.key : '';
+let fileTagQueue = Promise.resolve(), mp3Request;
 const artwork = new Map(), metadataPending = new Set();
 const connected = () => navigator.onLine;
 const repeatMode = () => state.settings.repeat || 'off';
@@ -363,6 +360,8 @@ function renderPlayer() {
   show($('video-shell'),video);
   show($('video-actions'),video && track?.source === 'youtube');
   if (track?.source === 'youtube') $('video-link').href = watchURL(track.videoId);
+  $('video-quality').value = state.settings.mp3Quality === '128' ? '128' : '192';
+  $('video-download-label').textContent = track?.fileSize ? '음원 다시 받기' : '음원 다운로드';
   $('video-download').disabled = !storageReady || !connected();
   show($('timeline'),!video);
   $('now-like').disabled = !track || !storageReady;
@@ -717,45 +716,6 @@ function remoteDialog(track) {
   form.append(check('이 음원을 다운로드할 권한이 있습니다.','permission',true),formButton('저장'));
   box.append(form,external('원본 주소 열기',track.url,'text-button'));
 }
-function mp3Settings(track) {
-  const box = openDialog('mp3-settings','MP3 변환 서버 연결',track?.id);
-  box.append(el('p','dialog-note','운영자가 제공한 변환 서버 주소와 접속 키를 입력하세요. 접속 키는 이 탭에서만 기억합니다.'));
-  const form = el('form');
-  form.dataset.form = 'mp3-settings';
-  form.append(
-    field('서버 주소','url',{name:'server',value:state.settings.mp3Server || '',placeholder:'https://…',max:2048}),
-    field('접속 키','password',{name:'key',value:mp3Key(state.settings.mp3Server || location.origin),max:256}),
-    formButton('연결 정보 저장')
-  );
-  box.append(form);
-}
-function youtubeDownloadDialog(track) {
-  const box = openDialog('youtube-download','음원 다운로드',track.id);
-  box.append(el('p','',trackTitle(track)));
-  if (!state.settings.mp3Server && location.hostname.endsWith('.github.io')) {
-    box.append(el('p','dialog-note','MP3를 만들려면 변환 서버를 먼저 연결하세요.'),
-      action('변환 서버 연결','mp3-settings',{id:track.id,cls:'button primary'}));
-    return;
-  }
-  const form = el('form');
-  form.dataset.form = 'youtube-download';
-  const quality = el('fieldset','mp3-quality');
-  quality.append(el('legend','','MP3 음질'));
-  for (const value of ['128','192']) {
-    const input = el('input');
-    Object.assign(input,{type:'radio',name:'quality',value,checked:value === '192',required:true});
-    const label = el('label');
-    label.append(input,document.createTextNode(value+' kbps'));
-    quality.append(label);
-  }
-  form.append(quality,el('p','dialog-note',track.fileSize ?
-    '다운로드가 끝나면 이 곡의 저장 음원을 교체합니다.' :
-    '다운로드가 끝나면 이 곡이 저장된 음악에 추가됩니다.'));
-  const buttons = el('div','dialog-actions');
-  buttons.append(formButton('다운로드하고 추가'),action('서버 설정','mp3-settings',{id:track.id}));
-  form.append(buttons);
-  box.append(form);
-}
 const mp3Stages = {
   analyzing:['영상 확인 중','search'],
   downloading:['음원 받는 중','download'],
@@ -763,7 +723,7 @@ const mp3Stages = {
   receiving:['파일 받는 중','download'],
   saving:['앱에 저장 중','library']
 };
-function mp3Progress(form,quality) {
+function mp3Progress(box,quality) {
   const view = el('div','mp3-progress');
   const heading = el('div','mp3-progress-heading');
   const emblem = el('span','mp3-progress-icon');
@@ -782,10 +742,10 @@ function mp3Progress(form,quality) {
   const footer = el('div','mp3-progress-footer');
   footer.append(stats,cancel);
   view.append(heading,meter,footer);
-  form.after(view);
-  show(form,false);
+  box.append(view);
   cancel.focus();
   return {
+    view,
     update({stage,percent,bytes,total,speed}) {
       if (!Object.hasOwn(mp3Stages,stage)) return;
       if (view.dataset.stage !== stage) {
@@ -809,7 +769,6 @@ function mp3Progress(form,quality) {
       stats.textContent = [amount,speed > 0 ? sizeText(speed)+'/s' : ''].filter(Boolean).join(' · ');
       cancel.disabled = stage === 'saving';
     },
-    remove() { view.remove(); show(form,true); }
   };
 }
 async function settingsDialog() {
@@ -846,8 +805,6 @@ async function settingsDialog() {
     action('목록 내보내기','backup'),action('목록 가져오기','restore'));
   group('YouTube 및 개인정보',canExternal() ? '동의됨. 온라인에서 공식 영상 플레이어와 영상 정보를 사용할 수 있습니다.' : 'YouTube 연결이 꺼져 있습니다. 일반 오디오는 계속 사용할 수 있습니다.',
     action(canExternal() ? 'YouTube 연결 해제' : 'YouTube 연결',canExternal() ? 'revoke-youtube' : 'connect-youtube'));
-  group('MP3 변환 서버',state.settings.mp3Server || 'YouTube 음원 다운로드에 사용할 서버를 설정합니다.',
-    action('서버 설정','mp3-settings'));
   group('기기 데이터 관리','곡, 저장한 파일과 재생목록을 이 기기에서 삭제할 수 있습니다.',action('이 기기의 음악 데이터 삭제','confirm-reset'));
   box.append(privacyLinks());
 }
@@ -946,20 +903,23 @@ async function importFiles(files,target='') {
     else toast((errors.length > 1 ? errors.length+'개 실패. ' : '')+errors[0]);
   } finally { saveBusy = false; }
 }
-async function saveYouTubeAudio(track,quality,form) {
+async function saveYouTubeAudio(track,quality) {
   if (!track || track.source !== 'youtube') throw new Error('라이브러리에서 YouTube 곡을 찾을 수 없습니다.');
   if (!connected()) throw new Error('음원을 다운로드하려면 인터넷에 연결하세요.');
   if (saveBusy) throw new Error('다른 파일을 처리하고 있습니다.');
-  const endpoint = state.settings.mp3Server ? new URL('/api/youtube-mp3',state.settings.mp3Server) : new URL('./api/youtube-mp3',location.href);
+  if (location.hostname.endsWith('.github.io')) throw new Error('음원을 다운로드하려면 변환 기능이 포함된 앱 주소를 열어 주세요.');
+  const endpoint = new URL('./api/youtube-mp3',location.href);
+  const body = openDialog('youtube-download','음원 다운로드',track.id);
+  body.append(el('p','',trackTitle(track)));
   const controller = new AbortController();
   mp3Request = controller;
-  const active = () => dialog.open && form.isConnected;
   const timer = setTimeout(() => controller.abort('timeout'),205000);
-  const progress = mp3Progress(form,quality);
+  const progress = mp3Progress(body,quality);
+  const active = () => dialog.open && progress.view.isConnected;
   saveBusy = true;
   try {
     progress.update({stage:'analyzing'});
-    const file = await fetchYouTubeMP3(endpoint,mp3Key(endpoint.origin),track,quality,trackTitle(track),controller.signal,event => {
+    const file = await fetchYouTubeMP3(endpoint,track,quality,trackTitle(track),controller.signal,event => {
       if (active()) progress.update(event);
     });
     clearTimeout(timer);
@@ -987,11 +947,15 @@ async function saveYouTubeAudio(track,quality,form) {
   } catch(error) {
     if (controller.signal.aborted && controller.signal.reason !== 'timeout') return;
     const message = controller.signal.aborted ? '다운로드 시간이 초과되었습니다. 다시 시도하세요.' : errorText(error);
-    if (active()) dialogStatus(message);
-    else toast(message);
+    if (active()) {
+      const retry = action('다시 시도','youtube-download',{id:track.id,value:quality,cls:'button primary'});
+      body.append(retry);
+      dialogStatus(message);
+      retry.focus();
+    } else toast(message);
   } finally {
     clearTimeout(timer);
-    progress.remove();
+    progress.view.remove();
     mp3Request = null;
     saveBusy = false;
   }
@@ -1086,7 +1050,7 @@ async function exportTrack(track) {
 async function perform(name, button) {
   const {id,value} = button.dataset;
   const track = getTrack(id), list = getList(id);
-  if (['add','new-playlist','backup','restore','connect-youtube','confirm-reset','mp3-settings','youtube-download'].includes(name) && !storageReady) {
+  if (['add','new-playlist','backup','restore','connect-youtube','confirm-reset','youtube-download'].includes(name) && !storageReady) {
     toast(storageFailure || '저장 공간을 준비하고 있습니다.');
     return;
   }
@@ -1099,9 +1063,8 @@ async function perform(name, button) {
       return;
     case 'close-dialog': closeDialog(); return;
     case 'youtube-download':
-      if (currentTrack()?.source === 'youtube') youtubeDownloadDialog(currentTrack());
+      await saveYouTubeAudio(id ? track : currentTrack(),value || $('video-quality').value);
       return;
-    case 'mp3-settings': mp3Settings(track); return;
     case 'play-downloaded':
       if (track?.fileSize) {
         closeDialog();
@@ -1150,8 +1113,6 @@ async function perform(name, button) {
         store.put('settings',{id:'initialized',value:true});
       });
       try { localStorage.removeItem('still-v1'); } catch {}
-      mp3Access = null;
-      try { sessionStorage.removeItem(mp3KeyId); } catch {}
       await player.load(null,'none');
       current = null;
       queueBase = queueOrder = [];
@@ -1299,30 +1260,6 @@ async function submit(form,id) {
   const type = form.dataset.form;
   if (!storageReady) throw new Error(storageFailure || '저장 공간을 준비하고 있습니다.');
   switch (type) {
-    case 'mp3-settings': {
-      const raw = String(data.get('server')).trim();
-      const server = webURL(raw);
-      if ((raw && (!server || server.pathname !== '/' || server.search || server.hash)) ||
-          (!raw && location.hostname.endsWith('.github.io'))) {
-        throw new Error('경로 없이 변환 서버의 HTTPS 주소를 입력하세요.');
-      }
-      const key = String(data.get('key')).trim();
-      await setting('mp3Server',server?.origin || '');
-      mp3Access = {origin:server?.origin || location.origin,key};
-      try { sessionStorage.setItem(mp3KeyId,JSON.stringify(mp3Access)); } catch {}
-      await refresh();
-      if (!form.isConnected || !dialog.open) return;
-      const track = getTrack(id);
-      if (track?.source === 'youtube') youtubeDownloadDialog(track);
-      else {
-        await settingsDialog();
-        dialogStatus('변환 서버 설정을 저장했습니다.');
-      }
-      return;
-    }
-    case 'youtube-download':
-      await saveYouTubeAudio(getTrack(id),String(data.get('quality')),form);
-      return;
     case 'youtube': {
       const {videoId} = inputLink(String(data.get('url')));
       if (!videoId) throw new Error('재생목록 대신 YouTube 동영상 주소 하나를 입력하세요.');
@@ -1478,6 +1415,9 @@ $('search').addEventListener('input',event => {
   query = event.target.value.trim();
   if (query && editingOrder) editingOrder = false;
   renderView();
+});
+$('video-quality').addEventListener('change',event => {
+  updateSetting('mp3Quality',event.target.value).catch(report);
 });
 $('files').addEventListener('change',event => {
   const input = event.target;

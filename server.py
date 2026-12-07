@@ -11,11 +11,12 @@ from shutil import which
 import signal
 import sys
 import tempfile
+from urllib.parse import quote
 
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
 from starlette.middleware.cors import CORSMiddleware
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 from starlette.staticfiles import StaticFiles
 
@@ -30,6 +31,7 @@ PAGE_FILES = {
 }
 ALLOWED_ORIGIN = os.environ.get("MP3_ALLOWED_ORIGIN", "").rstrip("/")
 ACCESS_TOKEN = os.environ.get("MP3_ACCESS_TOKEN", "")
+HOSTED_APP = os.environ.get("MP3_HOSTED_APP") == "1"
 LOCAL_DEV = os.environ.get("MP3_LOCAL_DEV") == "1"
 slots = asyncio.Semaphore(2)
 progress = {}
@@ -90,6 +92,16 @@ def failure(status, message):
 
 def connection_error(request):
     origin = request.headers.get("origin")
+    local = LOCAL_DEV and request.url.hostname in {"127.0.0.1", "localhost", "::1"}
+    if HOSTED_APP and not ACCESS_TOKEN:
+        # The TLS proxy can forward HTTP to the container while preserving Host.
+        allowed = {f"https://{request.url.netloc}"}
+        if local:
+            allowed.update({f"http://{request.url.netloc}", None})
+        if request.method != "POST":
+            allowed.add(None)
+        return None if origin in allowed else failure(403, "Origin not allowed")
+
     own_origin = f"{request.url.scheme}://{request.url.netloc}"
     if origin and origin not in {own_origin, ALLOWED_ORIGIN}:
         return failure(403, "Origin not allowed")
@@ -97,8 +109,14 @@ def connection_error(request):
         supplied = request.headers.get("authorization", "").encode()
         if not secrets.compare_digest(supplied, ("Bearer " + ACCESS_TOKEN).encode()):
             return failure(401, "Invalid access key")
-    elif not (LOCAL_DEV and request.url.hostname in {"127.0.0.1", "localhost", "::1"}):
-        return failure(503, "Conversion service is missing an access key")
+    elif not local:
+        return failure(503, "Conversion service is not configured")
+
+
+def mp3_chunks(path):
+    with path.open("rb") as audio:
+        while block := audio.read(128 * 1024):
+            yield block
 
 
 async def youtube_mp3(request):
@@ -154,9 +172,14 @@ async def youtube_mp3(request):
             progress.pop(progress_id, None)
             if not keep_file:
                 temp.cleanup()
-    return FileResponse(
-        path, media_type="audio/mpeg", filename=filename,
-        headers={"Cache-Control": "no-store"}, background=BackgroundTask(temp.cleanup),
+    return StreamingResponse(
+        mp3_chunks(path), media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(filename, safe=""),
+            "X-Audio-Length": str(path.stat().st_size),
+        },
+        background=BackgroundTask(temp.cleanup),
     )
 
 
@@ -186,5 +209,5 @@ app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
 app.add_middleware(
     CORSMiddleware, allow_origins=[ALLOWED_ORIGIN] if ALLOWED_ORIGIN else [],
     allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"],
-    expose_headers=["Content-Disposition"],
+    expose_headers=["Content-Disposition", "X-Audio-Length"],
 )

@@ -98,7 +98,11 @@
         <p id="video-placeholder" hidden>재생을 누르면 YouTube 영상이 열립니다.</p>
       </div>
       <div id="video-actions" class="video-actions" hidden>
-        <button id="video-download" type="button" class="button video-download" data-action="youtube-download"><svg aria-hidden="true"><use href="#i-download"/></svg>음원 다운로드</button>
+        <select id="video-quality" aria-label="MP3 음질">
+          <option value="192" selected>192 kbps</option>
+          <option value="128">128 kbps</option>
+        </select>
+        <button id="video-download" type="button" class="button video-download" data-action="youtube-download"><svg aria-hidden="true"><use href="#i-download"/></svg><span id="video-download-label">음원 다운로드</span></button>
         <a id="video-link" class="text-button" target="_blank" rel="noopener">YouTube에서 열기</a>
       </div>
       <div class="now-track">

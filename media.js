@@ -86,9 +86,8 @@ export async function fetchMP3(raw, signal) {
   return readMP3(response,name);
 }
 
-export async function fetchYouTubeMP3(endpoint, key, track, quality, title, signal, onProgress) {
-  const authorization = key ? {Authorization:'Bearer '+key} : {};
-  const options = {credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'};
+export async function fetchYouTubeMP3(endpoint, track, quality, title, signal, onProgress) {
+  const options = {mode:'same-origin',credentials:'same-origin',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'};
   const progressId = onProgress ? uid().replaceAll('-','') : undefined;
   const watcher = new AbortController();
   let timer;
@@ -97,7 +96,7 @@ export async function fetchYouTubeMP3(endpoint, key, track, quality, title, sign
     progressURL.pathname += '/progress/'+progressId;
     const poll = async () => {
       try {
-        const response = await fetch(progressURL,{...options,headers:authorization,signal:watcher.signal});
+        const response = await fetch(progressURL,{...options,signal:watcher.signal});
         if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
           const progress = await response.json();
           if (!watcher.signal.aborted) onProgress(progress);
@@ -111,26 +110,26 @@ export async function fetchYouTubeMP3(endpoint, key, track, quality, title, sign
   try {
     response = await fetch(endpoint,{
       ...options,method:'POST',signal,
-      headers:{'Content-Type':'application/json',...authorization},
+      headers:{'Content-Type':'application/json'},
       body:JSON.stringify({videoId:track.videoId,quality,progressId})
     });
   } catch(error) {
     if (signal.aborted) throw error;
-    throw new Error('변환 서버에 연결하지 못했습니다. 서버 주소와 인터넷 연결을 확인하세요.');
+    throw new Error('변환 서비스에 연결하지 못했습니다. 앱을 다시 열어 주세요.');
   } finally {
     clearTimeout(timer);
     watcher.abort();
   }
   if (!response.ok) {
     const messages = {
-      401:'변환 서버의 접속 키를 확인하세요.',
-      403:'변환 서버에서 이 앱 주소의 요청을 허용해 주세요.',
-      404:'변환 서버 주소를 설정해 주세요.',
-      405:'변환 서버 주소를 설정해 주세요.',
+      401:'앱을 다시 열어 접근 권한을 확인하세요.',
+      403:'앱을 다시 열어 접근 권한을 확인하세요.',
+      404:'변환 기능이 포함된 앱 주소를 열어 주세요.',
+      405:'변환 기능이 포함된 앱 주소를 열어 주세요.',
       413:'한 곡은 50 MB까지 저장할 수 있습니다.',
       422:'이 영상의 음원을 가져올 수 없습니다. 영상 공개 상태와 재생 시간을 확인하세요.',
       429:'변환 서버가 사용 중입니다. 잠시 뒤 다시 시도하세요.',
-      503:'변환 서버를 사용할 수 없습니다. 서버 설정을 확인하세요.',
+      503:'변환 서비스를 사용할 수 없습니다. 잠시 뒤 다시 시도하세요.',
       504:'변환 시간이 초과되었습니다. 다시 시도하세요.'
     };
     throw new Error(messages[response.status] || 'MP3 변환에 실패했습니다. 다시 시도하세요.');
@@ -149,7 +148,8 @@ async function readMP3(response,name,onProgress) {
   const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const allowed = ['audio/mpeg','audio/mp3','audio/x-mpeg','audio/x-mp3','application/octet-stream','binary/octet-stream',''];
   if (!allowed.includes(type)) { response.body?.cancel().catch(() => {}); throw new Error('직접 MP3 응답이 아닙니다. 서버에서 보낸 파일 형식을 확인하세요.'); }
-  const advertisedSize = Number(response.headers.get('content-length'));
+  const length = response.headers.get('content-length') || (onProgress ? response.headers.get('x-audio-length') : null);
+  const advertisedSize = Number(length);
   if (advertisedSize > MAX_AUDIO) { response.body?.cancel().catch(() => {}); throw new Error('한 곡은 50 MB까지 저장할 수 있습니다.'); }
   if (!response.body) throw new Error('브라우저에서 MP3 응답을 읽을 수 없습니다.');
   const reader = response.body.getReader(), chunks = [];
