@@ -1,6 +1,6 @@
-# Still Music 설치 및 배포
+# Youtube-Music 설치 및 배포
 
-Still Music은 YouTube에 등록된 영상과 내가 가진 오디오를 함께 관리하는 정적 음악 웹앱입니다. Android, iPhone·iPad, PC의 최신 브라우저를 대상으로 합니다. 앱의 진입점은 `index.html`입니다. 사이트를 제공하는 정적 호스팅 외에 앱 서버, 로그인, API 키, 유료 API, 빌드 도구가 필요하지 않습니다.
+Youtube-Music은 YouTube에 등록된 영상과 내가 가진 오디오를 함께 관리하는 정적 음악 웹앱입니다. Android, iPhone·iPad, PC의 최신 브라우저를 대상으로 합니다. 앱의 진입점은 `index.html`입니다. 사이트를 제공하는 정적 호스팅 외에 앱 서버, 로그인, API 키, 유료 API, 빌드 도구가 필요하지 않습니다.
 
 ## GitHub Pages에 올리기
 
@@ -8,7 +8,7 @@ Still Music은 YouTube에 등록된 영상과 내가 가진 오디오를 함께 
 2. GitHub에서 새 저장소를 만들고, 압축 안의 파일과 폴더를 저장소의 `main` 브랜치 루트에 올립니다. GitHub Free에서 일반적인 Pages 배포는 공개 저장소를 사용합니다. 개인 음악은 배포 파일에 넣지 말고 앱 안에서 가져오세요.
 3. 저장소에서 **Settings → Pages → Source → Deploy from a branch**를 선택합니다.
 4. 브랜치를 **main**, 폴더를 **/(root)**로 선택한 뒤 **Save**를 누릅니다. 가능하면 **Enforce HTTPS**가 활성화되어 있는지 확인합니다.
-5. 배포가 끝나면 Pages 설정에 표시된 주소로 접속합니다. 저장소 이름이 `still-music`이라면 주소 형식은 `https://사용자명.github.io/still-music/`입니다.
+5. 배포가 끝나면 Pages 설정에 표시된 주소로 접속합니다. 저장소 이름이 `youtube-music`이라면 주소 형식은 `https://soomuk.github.io/youtube-music/`입니다.
 
 숨김 파일 `.nojekyll`은 정적 파일이 별도 Jekyll 변환 없이 제공되도록 합니다. 업로드에서 빠졌다면 저장소 루트에 빈 `.nojekyll` 파일을 만들어도 됩니다. 배포용 파일은 모두 상대 경로를 사용합니다. 저장소명을 바꾸거나 다른 도메인에 올리면 저장 주소도 달라지므로, 이사 전에 라이브러리 목록과 개인 파일을 내보내세요.
 
