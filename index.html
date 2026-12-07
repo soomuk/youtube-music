@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#151917">
+  <meta name="description" content="YouTube 링크와 내가 가진 음악을 한곳에 모으는 개인 음악 라이브러리.">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="./style.css">
+  <title>Still Music</title>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-mark" viewBox="0 0 24 24"><path d="M4 11v2m4-5v8m4-12v16m4-13v10m4-6v2"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16m5-15 5 14m-15-3h5"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M19.8 5.7a4.9 4.9 0 0 0-7 0l-.8.9-.8-.9a5 5 0 0 0-7 7l.9.9 6.9 6.9 6.9-6.9.9-.9a4.9 4.9 0 0 0 0-7Z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h9m-9 5h9m4-6 4 3-4 3z"/></symbol>
+  <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.7"/><path d="M5.9 12a6.1 6.1 0 0 1 3-5m6.2 10a6.1 6.1 0 0 0 3-5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" class="knob"/><circle cx="15" cy="17" r="2.5" class="knob"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 4.9a1 1 0 0 0-1.5.9v12.4a1 1 0 0 0 1.5.9l11-6.2a1 1 0 0 0 0-1.8Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3v14H7zm7 0h3v14h-3z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M5 5h2v14H5zm14 0L8 12l11 7Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M17 5h2v14h-2zM5 5l11 7-11 7Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 3-2 5-5m3-4c1-2 2-3 4-3h3m-4-4 4 4-4 4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/></symbol>
+  <symbol id="i-youtube" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M13 4h7v7m0-7-9 9m6 0v6H5V7h6"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9h4l4-4v14l-4-4H4zM16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></symbol>
+  <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9h4l4-4v14l-4-4H4zM16 9l5 6m0-6-5 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 6h.1m5.9 0h.1M9 12h.1m5.9 0h.1M9 18h.1m5.9 0h.1" stroke-width="3"/></symbol>
+</svg>
+<div class="shell">
+  <aside class="sidebar">
+    <button class="brand" data-nav="library" aria-label="Still Music 라이브러리"><span class="brand-icon"><svg><use href="#i-mark"/></svg></span><span>still<span class="brand-period">.</span><small>MUSIC</small></span></button>
+    <nav aria-label="라이브러리 메뉴" class="side-nav">
+      <button data-nav="library"><svg><use href="#i-library"/></svg>라이브러리</button>
+      <button data-nav="favorites"><svg><use href="#i-heart"/></svg>즐겨찾기</button>
+      <button data-nav="offline"><svg><use href="#i-download"/></svg>저장된 음악</button>
+    </nav>
+    <div class="playlist-nav">
+      <div class="side-heading"><span>내 재생목록</span><button class="icon" data-action="new-playlist" aria-label="재생목록 만들기" title="재생목록 만들기"><svg><use href="#i-plus"/></svg></button></div>
+      <nav id="sidebar-playlists" aria-label="내 재생목록"></nav>
+    </div>
+    <div class="side-bottom">
+      <button data-action="settings"><svg><use href="#i-settings"/></svg>설정 및 설치</button>
+      <p class="connection"><span></span><span id="side-connection">이 기기에 저장</span></p>
+    </div>
+  </aside>
+  <main id="main" class="workspace">
+    <header class="topbar">
+      <button class="brand mobile-brand" data-nav="library" aria-label="Still Music 라이브러리"><span class="brand-icon"><svg><use href="#i-mark"/></svg></span><span>still<span class="brand-period">.</span></span></button>
+      <label class="search-box"><svg><use href="#i-search"/></svg><span class="sr">곡, 아티스트 검색</span><input type="search" id="search" placeholder="곡, 아티스트 검색" autocomplete="off"></label>
+      <button class="icon mobile-settings" data-action="settings" aria-label="설정 및 설치"><svg><use href="#i-settings"/></svg></button>
+      <button class="button add-button" data-action="add"><svg><use href="#i-plus"/></svg><span>음악 추가</span></button>
+    </header>
+    <div id="library-content" class="library-content" aria-busy="true">
+      <section id="hero" class="hero" hidden>
+        <div class="hero-text">
+          <p class="hero-label"><svg><use href="#i-disc"/></svg> STILL SESSIONS</p>
+          <h2>Quiet Hours</h2>
+          <p class="hero-description">고요한 시간에 어울리는 앰비언트 컬렉션.</p>
+          <button class="button hero-button" data-action="play-collection"><svg><use href="#i-play"/></svg>지금 듣기</button>
+        </div>
+      </section>
+      <section aria-labelledby="view-title">
+        <div class="section-head"><div><h1 id="view-title">라이브러리</h1><p id="track-count" class="muted"></p></div><div id="view-actions"></div></div>
+        <div id="filters" class="filters" aria-label="곡 필터"></div>
+        <div id="track-list" class="track-list"></div>
+      </section>
+    </div>
+  </main>
+  <section id="player" class="player" aria-labelledby="player-caption">
+    <header class="player-head">
+      <button id="collapse-player" class="icon" data-action="close-player" aria-label="플레이어 닫기"><svg><use href="#i-down"/></svg></button>
+      <h2 id="player-caption">지금 재생</h2>
+      <button class="icon" data-action="queue" aria-label="현재 재생 대기열" title="현재 재생 대기열"><svg><use href="#i-list"/></svg></button>
+    </header>
+    <div class="player-body">
+      <div id="player-art" class="player-art"></div>
+      <div id="video-shell" class="video-shell" hidden>
+        <div id="video-host"></div>
+        <p id="video-placeholder" hidden>재생을 누르면 YouTube 영상이 열립니다.</p>
+      </div>
+      <div class="now-track">
+        <div><h3 id="now-title">선택된 곡 없음</h3><p id="now-artist"></p></div>
+        <button class="icon favorite-button" id="now-like" data-action="like-current" aria-label="즐겨찾기" aria-pressed="false" title="즐겨찾기"><svg><use href="#i-heart"/></svg></button>
+        <button class="icon" id="now-menu" data-action="current-menu" aria-label="현재 곡 더보기" title="현재 곡 더보기"><svg><use href="#i-more"/></svg></button>
+      </div>
+      <div id="player-source" class="player-source"></div>
+      <p class="player-message" id="player-message" role="status" hidden></p>
+      <div id="timeline" class="timeline">
+        <input id="seek" class="slider" type="range" min="0" max="1000" value="0" aria-label="재생 위치" disabled>
+        <div class="times"><span id="elapsed">0:00</span><span id="duration">0:00</span></div>
+      </div>
+      <div class="transport">
+        <button id="shuffle" class="icon" data-action="shuffle" aria-label="셔플" aria-pressed="false" title="셔플"><svg><use href="#i-shuffle"/></svg></button>
+        <button class="icon skip" data-action="previous" aria-label="이전 곡" title="이전 곡"><svg><use href="#i-prev"/></svg></button>
+        <button id="play" class="play-round" data-action="toggle" aria-label="재생"><svg><use href="#i-play"/></svg></button>
+        <button class="icon skip" data-action="next" aria-label="다음 곡" title="다음 곡"><svg><use href="#i-next"/></svg></button>
+        <button id="repeat" class="icon" data-action="repeat" aria-label="반복 끔" aria-pressed="false" title="반복 끔"><svg><use href="#i-repeat"/></svg><span hidden>1</span></button>
+      </div>
+      <div class="player-foot" id="player-foot" hidden></div>
+      <section class="up-next" id="up-next" aria-labelledby="next-title" hidden>
+        <div><h3 id="next-title">다음 곡</h3><button class="text-button" data-action="queue">대기열 <svg><use href="#i-arrow"/></svg></button></div>
+        <div id="next-track"></div>
+      </section>
+    </div>
+  </section>
+  <footer class="mini-player" aria-label="미니 플레이어">
+    <button class="mini-track" data-action="open-player" aria-label="전체 플레이어 열기"><span id="mini-art"></span><span><b id="mini-title">선택된 곡 없음</b><small id="mini-artist"></small></span></button>
+    <div class="mini-controls">
+      <button class="icon" data-action="previous" aria-label="미니 플레이어 이전 곡"><svg><use href="#i-prev"/></svg></button>
+      <button id="mini-toggle" class="icon mini-toggle" data-action="toggle-mini" aria-label="미니 플레이어 재생"><svg><use href="#i-play"/></svg></button>
+      <button class="icon" data-action="next" aria-label="미니 플레이어 다음 곡"><svg><use href="#i-next"/></svg></button>
+    </div>
+    <div class="mini-extra"><button id="mute" class="icon" data-action="mute" aria-label="음소거" aria-pressed="false"><svg><use href="#i-volume"/></svg></button><input id="volume" class="slider" type="range" min="0" max="100" value="100" aria-label="볼륨"><button class="icon" data-action="queue" aria-label="미니 플레이어 대기열"><svg><use href="#i-list"/></svg></button></div>
+  </footer>
+  <nav class="mobile-nav" aria-label="앱 메뉴">
+    <button data-nav="library"><svg><use href="#i-library"/></svg>라이브러리</button>
+    <button data-nav="favorites"><svg><use href="#i-heart"/></svg>즐겨찾기</button>
+    <button data-nav="offline"><svg><use href="#i-download"/></svg>저장됨</button>
+    <button data-nav="playlists"><svg><use href="#i-list"/></svg>재생목록</button>
+  </nav>
+</div>
+<audio id="audio" preload="metadata" playsinline></audio>
+<input id="files" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.webm,.aif,.aiff" multiple hidden>
+<input id="attach-file" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.webm,.aif,.aiff" hidden>
+<input id="restore-file" type="file" accept=".json,application/json" hidden>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <div class="dialog-grip" aria-hidden="true"></div>
+  <header class="dialog-head"><h2 id="dialog-title"></h2><button class="icon" data-action="close-dialog" aria-label="닫기"><svg><use href="#i-close"/></svg></button></header>
+  <div id="dialog-body"></div>
+  <p id="dialog-message" role="status" hidden></p>
+</dialog>
+<p id="toast" class="toast" role="status" hidden></p>
+<noscript><p class="noscript">Still Music을 이용하려면 JavaScript를 켜 주세요.</p></noscript>
+</body>
+</html>
