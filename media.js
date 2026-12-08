@@ -86,7 +86,7 @@ export async function fetchMP3(raw, signal) {
 }
 
 export async function fetchYouTubeMP3(endpoint, track, quality, title, signal, onProgress) {
-  const options = {mode:'same-origin',credentials:'same-origin',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'};
+  const options = {mode:'same-origin',credentials:'same-origin',redirect:'error',referrerPolicy:'same-origin',cache:'no-store'};
   const progressId = onProgress ? uid().replaceAll('-','') : undefined;
   const watcher = new AbortController();
   let timer;
@@ -120,14 +120,16 @@ export async function fetchYouTubeMP3(endpoint, track, quality, title, signal, o
     watcher.abort();
   }
   if (!response.ok) {
+    const missing = '이 주소에는 음원 변환 서버가 연결되어 있지 않습니다. 변환 서버가 연결된 Still Music 주소를 사용하세요.';
     const messages = {
       401:'앱을 다시 열어 접근 권한을 확인하세요.',
       403:'앱을 다시 열어 접근 권한을 확인하세요.',
-      404:'변환 기능이 포함된 앱 주소를 열어 주세요.',
-      405:'변환 기능이 포함된 앱 주소를 열어 주세요.',
+      404:missing,
+      405:missing,
       413:'한 곡은 50 MB까지 저장할 수 있습니다.',
       422:'이 영상의 음원을 가져올 수 없습니다. 영상 공개 상태와 재생 시간을 확인하세요.',
       429:'변환 서버가 사용 중입니다. 잠시 뒤 다시 시도하세요.',
+      501:missing,
       503:'변환 서비스를 사용할 수 없습니다. 잠시 뒤 다시 시도하세요.',
       504:'변환 시간이 초과되었습니다. 다시 시도하세요.'
     };
@@ -140,14 +142,15 @@ export async function fetchYouTubeMP3(endpoint, track, quality, title, signal, o
     try { name = decodeURIComponent(encoded); } catch {}
   }
   onProgress?.({stage:'receiving'});
-  return readMP3(response,name,onProgress);
+  const conversionSize = Number(response.headers.get('x-audio-length'));
+  return readMP3(response,name,onProgress,conversionSize);
 }
 
-async function readMP3(response,name,onProgress) {
+async function readMP3(response,name,onProgress,conversionSize=0) {
   const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const allowed = ['audio/mpeg','audio/mp3','audio/x-mpeg','audio/x-mp3','application/octet-stream','binary/octet-stream',''];
   if (!allowed.includes(type)) { response.body?.cancel().catch(() => {}); throw new Error('직접 MP3 응답이 아닙니다. 서버에서 보낸 파일 형식을 확인하세요.'); }
-  const length = response.headers.get('content-length') || (onProgress ? response.headers.get('x-audio-length') : null);
+  const length = conversionSize || response.headers.get('content-length');
   const advertisedSize = Number(length);
   if (advertisedSize > MAX_AUDIO) { response.body?.cancel().catch(() => {}); throw new Error('한 곡은 50 MB까지 저장할 수 있습니다.'); }
   if (!response.body) throw new Error('브라우저에서 MP3 응답을 읽을 수 없습니다.');
@@ -175,6 +178,7 @@ async function readMP3(response,name,onProgress) {
     throw error;
   } finally { reader.releaseLock(); }
   if (bytes < 3) throw new Error('빈 파일을 받았습니다.');
+  if (conversionSize && bytes !== conversionSize) throw new Error('MP3 파일을 끝까지 받지 못했습니다. 다시 시도하세요.');
   return new File(chunks,name,{type:'audio/mpeg'});
 }
 export function download(blob,name) {

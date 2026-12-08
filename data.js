@@ -170,21 +170,28 @@ export async function editTrack(id, fn) {
     store.put('tracks',fn(track));
   });
 }
-export async function saveFile(id, file, tags, newTrack) {
+export async function saveFile(id, file, tags, newTrack, {youtubeConsent=false}={}) {
   const mime = !file.type.startsWith('audio/') && /\.mp3$/i.test(file.name) ? 'audio/mpeg' : file.type;
-  const record = {id,blob:file.slice(0,file.size,mime),name:file.name,mime};
+  const blob = file.slice(0,file.size,mime);
   const fileRev = uid();
-  return change(['tracks','files','art'],async store => {
-    const track = newTrack || await store.get('tracks',id);
+  const tables = ['tracks','files','art'];
+  if (youtubeConsent) tables.push('settings');
+  return change(tables,async store => {
+    let track = newTrack || await store.get('tracks',id);
     if (!track) throw new Error('보관함에서 곡을 찾을 수 없습니다.');
-    if (newTrack?.source === 'remote' && (await store.all('tracks')).some(item => item.url === newTrack.url)) {
+    if (newTrack?.source === 'youtube') {
+      const existing = (await store.all('tracks')).find(item => item.videoId === newTrack.videoId);
+      if (existing) track = existing;
+    } else if (newTrack?.source === 'remote' && (await store.all('tracks')).some(item => item.url === newTrack.url)) {
       throw new Error('이미 라이브러리에 있는 MP3 주소입니다.');
     }
-    store.put('files',record);
-    if (tags.art) store.put('art',{id,blob:tags.art});
-    else store.delete('art',id);
+    store.put('files',{id:track.id,blob,name:file.name,mime});
+    if (tags.art) store.put('art',{id:track.id,blob:tags.art});
+    else store.delete('art',track.id);
     const saved = {...track,fileSize:file.size,embeddedArt:Boolean(tags.art),fileRev};
+    if (track.source === 'youtube' && tags.title && !track.title) saved.title = readMeta(track).title || tags.title;
     store.put('tracks',saved);
+    if (youtubeConsent) store.put('settings',{id:'youtubeConsent',value:true});
     return saved;
   });
 }

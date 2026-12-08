@@ -69,10 +69,11 @@ def download_audio(video_id, quality):
 
 def encode_mp3(source, quality, duration):
     publish("converting")
+    # MPEG-1's sample rates support 192 kbps even when the source rate is lower.
     with subprocess.Popen([
         "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
         "-i", str(source), "-map", "0:a:0", "-map_metadata", "-1",
-        "-c:a", "libmp3lame", "-b:a", quality + "k", "-fs", str(MAX_AUDIO + 1),
+        "-c:a", "libmp3lame", "-ar", "44100", "-b:a", quality + "k", "-fs", str(MAX_AUDIO + 1),
         "-progress", "pipe:1", "-nostats", "audio.mp3",
     ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as process:
         for line in process.stdout:

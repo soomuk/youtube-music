@@ -57,6 +57,7 @@ let saveBusy = false, seekDragging = false;
 let fileTagQueue = Promise.resolve(), mp3Request;
 const artwork = new Map(), metadataPending = new Set();
 const connected = () => navigator.onLine;
+const mp3Quality = () => state.settings.mp3Quality === '128' ? '128' : '192';
 const repeatMode = () => state.settings.repeat || 'off';
 const isShuffle = () => Boolean(state.settings.shuffle);
 const canExternal = () => Boolean(state.settings.youtubeConsent);
@@ -360,7 +361,7 @@ function renderPlayer() {
   show($('video-shell'),video);
   show($('video-actions'),video && track?.source === 'youtube');
   if (track?.source === 'youtube') $('video-link').href = watchURL(track.videoId);
-  $('video-quality').value = state.settings.mp3Quality === '128' ? '128' : '192';
+  $('video-quality').value = mp3Quality();
   $('video-download-label').textContent = track?.fileSize ? '음원 다시 받기' : '음원 다운로드';
   $('video-download').disabled = !storageReady || !connected();
   show($('timeline'),!video);
@@ -592,7 +593,7 @@ function openAdd(mode='youtube') {
   const form = el('form');
   form.dataset.form = mode;
   box.append(el('p','dialog-note',isVideo ?
-    '영상 주소 하나를 추가합니다. YouTube 영상은 화면에서 온라인으로 재생됩니다. 내 MP3는 곡 메뉴에서 연결할 수 있습니다.' :
+    'YouTube 링크를 추가하거나, 다운로드 권한이 있는 음원을 MP3로 받아 앱에 저장할 수 있습니다.' :
     '공개된 직접 MP3 주소를 추가하세요. 다운로드가 허용되고 원본 서버가 CORS를 허용하는 파일은 앱에 저장할 수 있습니다.'));
   form.append(field(isVideo ? 'YouTube 주소' : '직접 MP3 주소','text',{name:'url',required:true,max:2048,placeholder:isVideo ? 'https://youtu.be/…' : 'https://…/track.mp3'}));
   const urlInput = form.elements.url;
@@ -601,12 +602,29 @@ function openAdd(mode='youtube') {
     box.append(privacyLinks());
     form.append(check('개인정보 안내와 YouTube 서비스 약관에 동의합니다.','consent',true));
   }
-  if (!isVideo) form.append(
-    field('곡 제목 (선택)','text',{name:'title',placeholder:'기본값은 파일명'}),
-    field('아티스트 (선택)','text',{name:'artist'}),
-    check('이 음원을 다운로드할 권한이 있습니다. 지금 오프라인에 저장합니다.','offline')
-  );
-  form.append(formButton(isVideo ? 'YouTube 곡 추가' : 'MP3 링크 추가'));
+  if (isVideo) {
+    const label = el('label','','MP3 음질');
+    const quality = $('video-quality').cloneNode(true);
+    quality.removeAttribute('id');
+    quality.name = 'quality';
+    quality.value = mp3Quality();
+    label.append(quality);
+    const buttons = el('div','dialog-actions');
+    const add = el('button','button','YouTube 링크만 추가');
+    add.type = 'submit';
+    const save = formButton('음원 다운로드');
+    save.value = 'download';
+    save.disabled = !connected();
+    buttons.append(add,save);
+    form.append(label,buttons);
+  } else {
+    form.append(
+      field('곡 제목 (선택)','text',{name:'title',placeholder:'기본값은 파일명'}),
+      field('아티스트 (선택)','text',{name:'artist'}),
+      check('이 음원을 다운로드할 권한이 있습니다. 지금 오프라인에 저장합니다.','offline'),
+      formButton('MP3 링크 추가')
+    );
+  }
   box.append(form);
 }
 function consentDialog() {
@@ -629,6 +647,7 @@ function trackMenu(track) {
     menu.append(external('원본 주소 열기',track.url));
   }
   if (track.source === 'youtube') {
+    if (connected()) menu.append(tools(track.fileSize ? '음원 다시 받기' : '음원 다운로드','youtube-download','download'));
     menu.append(external('YouTube에서 열기',watchURL(track.videoId)));
     if (canExternal() && connected()) menu.append(tools('YouTube 정보 다시 불러오기','refresh-meta','link'));
   }
@@ -903,14 +922,13 @@ async function importFiles(files,target='') {
     else toast((errors.length > 1 ? errors.length+'개 실패. ' : '')+errors[0]);
   } finally { saveBusy = false; }
 }
-async function saveYouTubeAudio(track,quality) {
+async function saveYouTubeAudio(track,quality,{newTrack=false,youtubeConsent=false} = {}) {
   if (!track || track.source !== 'youtube') throw new Error('라이브러리에서 YouTube 곡을 찾을 수 없습니다.');
   if (!connected()) throw new Error('음원을 다운로드하려면 인터넷에 연결하세요.');
   if (saveBusy) throw new Error('다른 파일을 처리하고 있습니다.');
-  if (location.hostname.endsWith('.github.io')) throw new Error('음원을 다운로드하려면 변환 기능이 포함된 앱 주소를 열어 주세요.');
-  const endpoint = new URL('./api/youtube-mp3',location.href);
+  const endpoint = new URL('./api/youtube-mp3',import.meta.url);
   const body = openDialog('youtube-download','음원 다운로드',track.id);
-  body.append(el('p','',trackTitle(track)));
+  if (!newTrack) body.append(el('p','',trackTitle(track)));
   const controller = new AbortController();
   mp3Request = controller;
   const timer = setTimeout(() => controller.abort('timeout'),205000);
@@ -925,30 +943,41 @@ async function saveYouTubeAudio(track,quality) {
     clearTimeout(timer);
     if (controller.signal.aborted) return;
     if (active()) progress.update({stage:'saving'});
-    await saveFile(track.id,file,{},null);
+    const title = readMeta(track).title || clean(file.name.replace(/\.mp3$/i,''));
+    const saved = await saveFile(track.id,file,{title},newTrack ? track : null,{youtubeConsent});
     await refresh();
     if (!active()) { toast('저장된 음악에 추가했습니다.'); return; }
-    const box = openDialog('youtube-download','다운로드 완료',track.id);
+    const box = openDialog('youtube-download','다운로드 완료',saved.id);
     const actions = el('div','dialog-actions');
-    const save = el('button','button primary','기기에 파일 저장');
-    save.type = 'button';
-    save.prepend(icon('download'));
-    save.addEventListener('click',() => download(file,file.name));
-    actions.append(save,action('저장한 오디오로 듣기','play-downloaded',{id:track.id,symbol:'play'}));
+    const showSaved = action('저장된 음악 보기','show-downloaded',{symbol:'library',cls:'button primary'});
+    const play = el('button','button','저장한 오디오로 듣기');
+    play.type = 'button';
+    play.prepend(icon('play'));
+    play.addEventListener('click',() => {
+      const live = getTrack(saved.id);
+      if (!live?.fileSize) { dialogStatus('앱에 저장된 오디오를 찾을 수 없습니다.'); return; }
+      if (live.fileRev === saved.fileRev) player.prepareFile(saved,file);
+      closeDialog();
+      selectTrack(saved.id,{intent:'audio',autoplay:true}).catch(report);
+    });
+    actions.append(showSaved,play);
     const complete = el('div','mp3-complete');
     const emblem = el('span','mp3-progress-icon');
     emblem.append(icon('check'));
     const details = el('div','mp3-progress-details');
-    details.append(el('p','mp3-progress-label',trackTitle(track)),
+    details.append(el('p','mp3-progress-label',trackTitle(saved)),
       el('small','','MP3 · '+quality+' kbps · '+sizeText(file.size)));
     complete.append(emblem,details);
     box.append(complete,el('p','','저장된 음악에 추가했습니다.'),actions);
-    save.focus();
+    showSaved.focus();
+    if (newTrack) updateMeta(saved).catch(report);
   } catch(error) {
     if (controller.signal.aborted && controller.signal.reason !== 'timeout') return;
     const message = controller.signal.aborted ? '다운로드 시간이 초과되었습니다. 다시 시도하세요.' : errorText(error);
     if (active()) {
-      const retry = action('다시 시도','youtube-download',{id:track.id,value:quality,cls:'button primary'});
+      const retry = el('button','button primary','다시 시도');
+      retry.type = 'button';
+      retry.addEventListener('click',() => saveYouTubeAudio(track,quality,{newTrack,youtubeConsent}).catch(report));
       body.append(retry);
       dialogStatus(message);
       retry.focus();
@@ -1063,13 +1092,12 @@ async function perform(name, button) {
       return;
     case 'close-dialog': closeDialog(); return;
     case 'youtube-download':
-      await saveYouTubeAudio(id ? track : currentTrack(),value || $('video-quality').value);
+      await saveYouTubeAudio(id ? track : currentTrack(),mp3Quality());
       return;
-    case 'play-downloaded':
-      if (track?.fileSize) {
-        closeDialog();
-        await selectTrack(id,{queuePick:true,intent:'audio',autoplay:true});
-      }
+    case 'show-downloaded':
+      closeDialog();
+      if (expanded) expandPlayer(false);
+      navigate('offline');
       return;
     case 'settings': await settingsDialog(); return;
     case 'install':
@@ -1255,7 +1283,7 @@ async function perform(name, button) {
       return;
   }
 }
-async function submit(form,id) {
+async function submit(form,id,submitter) {
   const data = new FormData(form);
   const type = form.dataset.form;
   if (!storageReady) throw new Error(storageFailure || '저장 공간을 준비하고 있습니다.');
@@ -1266,6 +1294,12 @@ async function submit(form,id) {
       const consent = canExternal() || data.has('consent');
       if (!consent) throw new Error('YouTube 연결에 동의해 주세요.');
       const track = {id:uid(),source:'youtube',videoId,title:'',artist:'',liked:false,addedAt:Date.now()};
+      if (submitter?.value === 'download') {
+        await saveYouTubeAudio(track,data.get('quality') === '128' ? '128' : '192',{
+          newTrack:true,youtubeConsent:data.has('consent')
+        });
+        return;
+      }
       const result = await change(['tracks','settings'],async store => {
         const duplicate = (await store.all('tracks')).find(t => t.videoId === videoId);
         if (duplicate) return duplicate;
@@ -1391,11 +1425,13 @@ dialog.addEventListener('submit',event => {
   const form = event.target;
   if (!form.dataset.form) return;
   event.preventDefault();
-  const button = form.querySelector('[type=submit]');
-  if (button.disabled) return;
-  button.disabled = true;
+  const buttons = [...form.querySelectorAll('[type=submit]:enabled')];
+  if (!buttons.length) return;
+  buttons.forEach(button => { button.disabled = true; });
   dialogStatus();
-  submit(form,dialogId).catch(report).finally(() => { button.disabled = false; });
+  submit(form,dialogId,event.submitter).catch(report).finally(() => {
+    buttons.forEach(button => { button.disabled = false; });
+  });
 });
 dialog.addEventListener('close',() => {
   if (dialog.open) return;

@@ -102,8 +102,9 @@ export class Player {
     this.audio.src = src;
     if (play) await this.play();
   }
-  prepareFile(track) {
+  prepareFile(track,blob) {
     if (!track?.fileRev) { this.prepared = null; return; }
+    if (blob) { this.prepared = {id:track.id,revision:track.fileRev,file:{blob}}; return; }
     if (this.prepared?.id === track.id && this.prepared.revision === track.fileRev) return;
     const prepared = {id:track.id,revision:track.fileRev,file:null};
     this.prepared = prepared;
