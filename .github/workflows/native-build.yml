@@ -1,5 +1,7 @@
 name: Build Still Music native apps
 
+# 실행: 저장소 → Actions → "Build Still Music native apps" → Run workflow
+# 결과: Releases 페이지에 Windows 설치 파일(.exe)과 Android APK가 올라갑니다.
 on:
   workflow_dispatch:
 
@@ -16,7 +18,7 @@ jobs:
           python-version: '3.12'
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: 'v2.7.0'
+          deno-version: v2.x
       - name: Build Windows installer
         shell: pwsh
         run: ./windows/Build-Windows.ps1
@@ -41,13 +43,16 @@ jobs:
         with:
           gradle-version: '8.10.2'
       - name: Prepare Android platform
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        # sdkmanager는 PATH에 없으므로 전체 경로로 호출합니다.
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' > /dev/null
       - name: Build installable debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Still-Music-Android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Still-Music-Android-Debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/Still-Music-Android.apk
           if-no-files-found: error
 
   ios-simulator:
@@ -62,11 +67,36 @@ jobs:
           brew install xcodegen
           xcodegen generate
       - name: Build for the iOS Simulator
-        run: xcodebuild -project StillMusic.xcodeproj -scheme StillMusic -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+        # project.yml에 공유 scheme이 없으므로 -scheme 대신 -target으로 빌드합니다.
+        run: xcodebuild -project StillMusic.xcodeproj -target StillMusic -configuration Debug -sdk iphonesimulator SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build
       - name: Archive simulator app
-        run: ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Debug-iphonesimulator/StillMusic.app StillMusic-iOS-Simulator.zip
+        run: ditto -c -k --sequesterRsrc --keepParent build/Debug-iphonesimulator/StillMusic.app StillMusic-iOS-Simulator.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Still-Music-iOS-Simulator
           path: ios/StillMusic-iOS-Simulator.zip
           if-no-files-found: error
+
+  release:
+    # 휴대폰·PC에서 로그인 없이 바로 받을 수 있도록 Releases에 올립니다.
+    needs: [windows, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Still Music 설치 파일 (빌드 ${{ github.run_number }})
+          make_latest: true
+          body: |
+            - **Windows**: `Still-Music-Setup.exe`를 받아 실행합니다. SmartScreen 경고가 나오면 **추가 정보 → 실행**을 누릅니다.
+            - **Android**: 폰·태블릿의 Chrome에서 `Still-Music-Android.apk`를 받아 엽니다. "출처를 알 수 없는 앱" 설치를 허용해야 합니다.
+            - **iPhone·iPad**: 이 빌드로는 설치할 수 없습니다. README의 iPhone 항목을 보세요.
+          files: |
+            dist/Still-Music-Setup.exe
+            dist/Still-Music-Android.apk
