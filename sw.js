@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = 'still-music-shell:' + scope;
-const cacheName = prefix + ':2026-12-08.4';
+const cacheName = prefix + ':2026-12-08.5';
 const root = new URL(scope).pathname;
 const assets = [
   './','./index.html','./style.css','./app.js','./data.js','./media.js','./player.js','./manifest.webmanifest',

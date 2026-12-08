@@ -7,6 +7,7 @@ const conversionErrors = {
   youtube_video_restricted:'YouTube에서 이 영상의 접근을 제한하고 있습니다. 로그인이나 영상 공개 상태를 확인하세요.',
   youtube_rate_limited:'YouTube가 서버의 요청을 일시적으로 제한했습니다. 잠시 뒤 다시 시도하세요.',
   youtube_format_unavailable:'변환 서버가 이 영상에서 사용할 수 있는 오디오 형식을 찾지 못했습니다.',
+  youtube_player_response:'변환 서버가 YouTube에서 재생 정보를 받지 못했습니다. Render의 Logs에서 MP3 conversion failed 줄을 확인하세요.',
   youtube_duration_unavailable:'받은 파일의 재생 시간을 확인할 수 없어 변환을 완료하지 못했습니다.',
   youtube_live:'방송이 끝난 뒤 다시보기 영상으로 변환을 시도하세요.',
   youtube_audio_missing:'YouTube에서 완전한 음원 파일을 받지 못했습니다. 잠시 뒤 다시 시도하세요.',

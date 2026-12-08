@@ -1,5 +1,6 @@
 """Convert one YouTube video and emit progress events for the web server."""
 
+from collections import deque
 from contextlib import redirect_stdout
 import json
 import math
@@ -11,6 +12,7 @@ import time
 
 import yt_dlp
 from yt_dlp.utils import DownloadError
+from yt_dlp.version import __version__ as yt_dlp_version
 
 
 MAX_AUDIO = 50 * 1024 * 1024
@@ -22,6 +24,22 @@ class AudioUnavailable(Exception):
         self.code = code
 
 
+class DownloaderLog:
+    def __init__(self):
+        self.warnings = deque(maxlen=4)
+
+    def debug(self, message):
+        pass
+
+    def warning(self, message):
+        if message not in self.warnings:
+            self.warnings.append(message)
+
+    def error(self, message):
+        # DownloadError carries the final message.
+        pass
+
+
 def publish(stage, **details):
     print(json.dumps({"stage": stage, **details}), file=EVENTS, flush=True)
 
@@ -30,8 +48,15 @@ def max_duration(quality):
     return (MAX_AUDIO - 65536) * 8 // (int(quality) * 1000)
 
 
-def download_error(error, video_id):
-    message = str(error).lower().replace("’", "'")
+def redact(message, video_id):
+    message = re.sub(r"https?://\S+", "[URL]", message).replace(video_id, "[video]")
+    message = re.sub(r"[\x00-\x1f\x7f]", " ", message)
+    return " ".join(message.split())[:320]
+
+
+def download_error(error, video_id, warnings):
+    error_text = str(error)
+    message = " ".join([error_text, *warnings]).lower().replace("’", "'")
     code = "youtube_download_failed"
     if "not a bot" in message or "sign in to confirm" in message:
         code = "youtube_access_blocked"
@@ -41,12 +66,14 @@ def download_error(error, video_id):
         code = "youtube_rate_limited"
     elif "requested format is not available" in message or "no video formats found" in message:
         code = "youtube_format_unavailable"
-    detail = re.sub(r"https?://\S+", "[URL]", str(error)).replace(video_id, "[video]")
-    detail = re.sub(r"[\x00-\x1f\x7f]", " ", detail)
-    publish("failed", code=code, detail=" ".join(detail.split())[:400])
+    elif "failed to extract any player response" in message:
+        code = "youtube_player_response"
+    details = [f"yt-dlp {yt_dlp_version}", redact(error_text, video_id)]
+    details.extend(redact(warning, video_id) for warning in warnings)
+    publish("failed", code=code, detail=" | ".join(details))
 
 
-def download_audio(video_id, quality):
+def download_audio(video_id, quality, log):
     max_seconds = max_duration(quality)
     last_update = 0
     rejected = None
@@ -84,7 +111,7 @@ def download_audio(video_id, quality):
         "js_runtimes": {"node": {}},
         "no_color": True,
         "quiet": True,
-        "no_warnings": True,
+        "logger": log,
         "noprogress": True,
         "socket_timeout": 15,
         "retries": 2,
@@ -138,8 +165,9 @@ def encode_mp3(source, quality, duration):
 
 
 def main(video_id, quality):
+    log = DownloaderLog()
     try:
-        info = download_audio(video_id, quality)
+        info = download_audio(video_id, quality, log)
         sources = [path for path in Path(".").glob("source.*")
                    if path.is_file() and path.suffix not in {".part", ".ytdl"}]
         if not info or len(sources) != 1:
@@ -157,7 +185,7 @@ def main(video_id, quality):
         if not size:
             raise AudioUnavailable("youtube_audio_missing")
     except DownloadError as error:
-        download_error(error, video_id)
+        download_error(error, video_id, log.warnings)
         return 2
     except AudioUnavailable as error:
         publish("failed", code=error.code)

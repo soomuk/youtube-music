@@ -7,7 +7,8 @@ ENV PATH="/opt/venv/bin:${PATH}"
 ENV MP3_HOSTED_APP=1
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python -m pip install --no-cache-dir -r requirements.txt \
+    && python -m yt_dlp --version
 COPY server.py convert_audio.py index.html privacy.html app.js data.js media.js player.js sw.js style.css manifest.webmanifest ./
 COPY assets/ assets/
 USER node

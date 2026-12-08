@@ -36,6 +36,7 @@ SOURCE_FAILURES = {
     "youtube_video_restricted": (422, "YouTube restricts access to this video"),
     "youtube_rate_limited": (503, "YouTube is rate limiting the converter"),
     "youtube_format_unavailable": (422, "YouTube audio format unavailable"),
+    "youtube_player_response": (502, "YouTube player response unavailable"),
     "youtube_duration_unavailable": (422, "Unable to determine the audio duration"),
     "youtube_live": (422, "Live streams cannot be converted"),
     "youtube_audio_missing": (422, "YouTube audio file missing or incomplete"),

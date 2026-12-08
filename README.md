@@ -63,6 +63,8 @@ MP3 원본은 인증 없이 접근 가능한 직접 주소여야 합니다. 다�
 2. 배포가 완료되면 서비스 상단의 `https://…onrender.com` 주소로 앱을 엽니다. 다운로드 버튼은 화면을 연 주소의 `/api/youtube-mp3`로 요청을 보냅니다. GitHub Pages로 접속하면 요청도 GitHub Pages에 도착합니다.
 3. Render 앱 주소 뒤에 `/api/health`를 붙이면 서버 설치 상태를 확인할 수 있습니다. `{"status":"ok"}`가 표시되면 변환 프로그램이 설치된 상태입니다. 이어서 내려받을 권한이 있는 YouTube 링크로 실제 변환을 확인합니다. 실패하면 Render의 **Logs**에서 `MP3 conversion failed`를 검색하면 음원을 가져오지 못한 원인을 확인할 수 있습니다.
 
+YouTube의 재생 정보를 가져오지 못하면 **Manual Deploy → Clear build cache & deploy**로 `yt-dlp`를 다시 설치하세요. 오류가 계속되면 `MP3 conversion failed` 로그에서 실제 `yt-dlp` 버전과 YouTube 요청 직전에 나온 경고를 함께 확인할 수 있습니다.
+
 [Render Web Service 안내](https://render.com/docs/web-services) · [Render Docker 배포 안내](https://render.com/docs/docker)
 
 ### Google Cloud Run 배포 예시
