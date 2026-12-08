@@ -2,6 +2,22 @@
 
 Youtube-Music은 YouTube에 등록된 영상과 내가 가진 오디오를 함께 관리하는 음악 웹앱입니다. Android, iPhone·iPad, PC의 최신 브라우저를 대상으로 합니다. [음원 다운로드가 포함된 앱 배포](#음원-다운로드가-포함된-앱-배포)로 화면과 변환 기능을 하나의 주소에서 제공합니다. YouTube 재생과 개인 음악 보관함은 GitHub Pages에서도 사용할 수 있습니다.
 
+## 바로 설치하기 (먼저 읽어 주세요)
+
+| 쓰는 곳 | 할 수 있는 일 | 설치 방법 |
+| --- | --- | --- |
+| 웹 (모든 기기) | YouTube 재생, 내 파일 재생·재생목록. **YouTube 음원 다운로드는 안 됨** | https://soomuk.github.io/youtube-music/ 접속 → 홈 화면에 추가 ([아래 표](#홈-화면-설치와-오프라인-실행)) |
+| Windows PC | YouTube 링크 → MP3 저장, 로컬 재생 | [Releases](https://github.com/soomuk/youtube-music/releases/latest)에서 `Still-Music-Setup.exe` 받아 실행 |
+| Android 폰·태블릿 | YouTube 링크 → MP3 저장, 백그라운드 재생 | 폰의 Chrome으로 [Releases](https://github.com/soomuk/youtube-music/releases/latest)를 열어 `Still-Music-Android.apk` 받기 → 열기 → "출처를 알 수 없는 앱 설치" 허용 |
+| iPhone·iPad | 직접 오디오 주소·내 파일 저장, 재생. **YouTube 다운로드 기능 없음** | Mac + Xcode에서 직접 서명해 설치 ([README-KO.md](README-KO.md#iphoneipad에서-설치)). 그 외에는 위의 웹 방식 사용 |
+
+**Releases가 비어 있으면** 설치 파일이 아직 만들어지지 않은 것입니다. 저장소의 **Actions → Build Still Music native apps → Run workflow → Run workflow**를 누르고 20~30분 기다리면 Releases에 Windows·Android 설치 파일이 올라옵니다. 코드를 고친 뒤에도 같은 방법으로 다시 만듭니다.
+
+- Windows에서 "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**을 누릅니다(코드 서명 인증서가 없는 앱이라 나오는 경고).
+- Android 테스트 APK는 빌드마다 서명 키가 달라서, 새 빌드로 업데이트할 때 "기존 앱과 충돌" 오류가 나면 기존 앱의 곡을 내보낸 뒤 삭제하고 다시 설치합니다.
+- GitHub Actions 결과의 iOS 시뮬레이터 ZIP은 Mac 시뮬레이터 확인용이며 실제 iPhone에는 설치되지 않습니다.
+- 웹 주소에서 음원 다운로드까지 쓰려면 별도 서버가 필요합니다([Cloud Run 배포](#음원-다운로드가-포함된-앱-배포)).
+
 ## GitHub Pages에 올리기
 
 1. 배포 ZIP을 풉니다. 압축을 푼 최상위에 `index.html`, `style.css`, JavaScript 파일, `manifest.webmanifest`, `sw.js`, `privacy.html`, `assets/`가 있는지 확인합니다.
