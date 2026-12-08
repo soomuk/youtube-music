@@ -12,4 +12,4 @@ COPY server.py convert_audio.py index.html privacy.html app.js data.js media.js 
 COPY assets/ assets/
 USER node
 EXPOSE 8000
-CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "exec uvicorn server:app --host 0.0.0.0 --port \"${PORT:-8000}\""]

@@ -3,6 +3,7 @@
 import asyncio
 from importlib.util import find_spec
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -29,35 +30,60 @@ PAGE_FILES = {
     "index.html", "privacy.html", "style.css", "app.js", "data.js",
     "media.js", "player.js", "sw.js", "manifest.webmanifest",
 }
+SOURCE_FAILURES = {
+    "audio_too_large": (413, "Audio exceeds 50 MB"),
+    "youtube_access_blocked": (502, "YouTube requires verification or sign-in"),
+    "youtube_video_restricted": (422, "YouTube restricts access to this video"),
+    "youtube_rate_limited": (503, "YouTube is rate limiting the converter"),
+    "youtube_format_unavailable": (422, "YouTube audio format unavailable"),
+    "youtube_duration_unavailable": (422, "Unable to determine the audio duration"),
+    "youtube_live": (422, "Live streams cannot be converted"),
+    "youtube_audio_missing": (422, "YouTube audio file missing or incomplete"),
+    "youtube_download_failed": (422, "Video audio unavailable"),
+}
 ALLOWED_ORIGIN = os.environ.get("MP3_ALLOWED_ORIGIN", "").rstrip("/")
 ACCESS_TOKEN = os.environ.get("MP3_ACCESS_TOKEN", "")
 HOSTED_APP = os.environ.get("MP3_HOSTED_APP") == "1"
 LOCAL_DEV = os.environ.get("MP3_LOCAL_DEV") == "1"
+logger = logging.getLogger("uvicorn.error")
 slots = asyncio.Semaphore(2)
 progress = {}
 
 
 class ConversionError(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, code=None, detail=None):
         super().__init__(message)
         self.status = status
+        self.code = code
+        self.detail = detail
+
+
+def missing_dependencies():
+    missing = [name for name in ("node", "ffmpeg", "ffprobe") if which(name) is None]
+    if find_spec("yt_dlp") is None:
+        missing.append("yt-dlp")
+    return missing
 
 
 async def convert(video_id, quality, folder, progress_id):
-    if find_spec("yt_dlp") is None or not all(which(name) for name in ("node", "ffmpeg", "ffprobe")):
-        raise ConversionError(503, "Conversion dependencies unavailable")
+    if missing := missing_dependencies():
+        logger.error("MP3 conversion is missing: %s", ", ".join(missing))
+        raise ConversionError(503, "Conversion dependencies unavailable", "converter_unavailable")
     process = await asyncio.create_subprocess_exec(
         sys.executable, str(ROOT / "convert_audio.py"), video_id, quality,
         cwd=folder, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL, start_new_session=(os.name == "posix"),
     )
     title = None
+    source_failure = None
     try:
         async with asyncio.timeout(175):
             async for line in process.stdout:
                 event = json.loads(line)
                 if event["stage"] == "ready":
                     title = event["title"]
+                elif event["stage"] == "failed":
+                    source_failure = event
                 elif progress_id:
                     progress[progress_id] = event
             status = await process.wait()
@@ -71,10 +97,10 @@ async def convert(video_id, quality, folder, progress_id):
             except ProcessLookupError:
                 pass
             await process.communicate()
-    if status == 2:
-        raise ConversionError(422, "Video audio unavailable")
-    if status == 3:
-        raise ConversionError(413, "Audio exceeds 50 MB")
+    if status == 2 and source_failure:
+        code = source_failure["code"]
+        error_status, message = SOURCE_FAILURES[code]
+        raise ConversionError(error_status, message, code, source_failure.get("detail"))
     if status or title is None:
         raise ConversionError(502, "Audio conversion failed")
     filename = re.sub(r'[\x00-\x1f\x7f\\/:*?"<>|]', "_", title).strip(" .")[:120]
@@ -86,8 +112,19 @@ async def wait_for_disconnect(request):
         pass
 
 
-def failure(status, message):
-    return JSONResponse({"error": message}, status_code=status, headers={"Cache-Control": "no-store"})
+def failure(status, message, code=None):
+    payload = {"error": message}
+    if code:
+        payload["code"] = code
+    return JSONResponse(payload, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+def health(request):
+    missing = missing_dependencies()
+    if missing:
+        return JSONResponse({"status": "unavailable", "missing": missing}, status_code=503,
+                            headers={"Cache-Control": "no-store"})
+    return JSONResponse({"status": "ok"}, headers={"Cache-Control": "no-store"})
 
 
 def connection_error(request):
@@ -158,11 +195,12 @@ async def youtube_mp3(request):
             path, filename = conversion.result()
             keep_file = True
         except ConversionError as error:
-            return failure(error.status, str(error))
+            logger.warning("MP3 conversion failed [%s]: %s", error.code or error.status, error.detail or error)
+            return failure(error.status, str(error), error.code)
         except TimeoutError:
             return failure(504, "Conversion timed out")
         except FileNotFoundError:
-            return failure(503, "Conversion dependencies unavailable")
+            return failure(503, "Conversion dependencies unavailable", "converter_unavailable")
         except (OSError, ValueError, TypeError, KeyError):
             return failure(502, "Audio conversion failed")
         finally:
@@ -200,6 +238,7 @@ def web_page(request):
 
 
 app = Starlette(routes=[
+    Route("/api/health", health),
     Route("/api/youtube-mp3", youtube_mp3, methods=["POST"]),
     Route("/api/youtube-mp3/progress/{progress_id}", youtube_progress),
     Route("/", web_page),

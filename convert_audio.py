@@ -2,7 +2,9 @@
 
 from contextlib import redirect_stdout
 import json
+import math
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -15,20 +17,48 @@ MAX_AUDIO = 50 * 1024 * 1024
 EVENTS = sys.stdout
 
 
+class AudioUnavailable(Exception):
+    def __init__(self, code):
+        self.code = code
+
+
 def publish(stage, **details):
     print(json.dumps({"stage": stage, **details}), file=EVENTS, flush=True)
 
 
+def max_duration(quality):
+    return (MAX_AUDIO - 65536) * 8 // (int(quality) * 1000)
+
+
+def download_error(error, video_id):
+    message = str(error).lower().replace("’", "'")
+    code = "youtube_download_failed"
+    if "not a bot" in message or "sign in to confirm" in message:
+        code = "youtube_access_blocked"
+    elif any(text in message for text in ("sign in to view", "login required", "this video is private")):
+        code = "youtube_video_restricted"
+    elif "http error 429" in message or "too many requests" in message:
+        code = "youtube_rate_limited"
+    elif "requested format is not available" in message or "no video formats found" in message:
+        code = "youtube_format_unavailable"
+    detail = re.sub(r"https?://\S+", "[URL]", str(error)).replace(video_id, "[video]")
+    detail = re.sub(r"[\x00-\x1f\x7f]", " ", detail)
+    publish("failed", code=code, detail=" ".join(detail.split())[:400])
+
+
 def download_audio(video_id, quality):
-    max_seconds = (MAX_AUDIO - 65536) * 8 // (int(quality) * 1000)
+    max_seconds = max_duration(quality)
     last_update = 0
+    rejected = None
 
     def single_video(info, *, incomplete):
+        nonlocal rejected
         duration = info.get("duration")
-        if info.get("is_live") or (duration is not None and duration > max_seconds):
-            return "Live video or audio above the size limit"
-        if duration is None and not incomplete:
-            return "Missing video duration"
+        if info.get("is_live"):
+            rejected = "youtube_live"
+        elif duration is not None and duration > max_seconds:
+            rejected = "audio_too_large"
+        return rejected
 
     def progress_hook(data):
         status = data.get("status")
@@ -36,7 +66,7 @@ def download_audio(video_id, quality):
             return
         downloaded = int(data.get("downloaded_bytes") or 0)
         if downloaded > MAX_AUDIO:
-            raise DownloadError("Audio exceeds 50 MB")
+            raise AudioUnavailable("audio_too_large")
         nonlocal last_update
         now = time.monotonic()
         if status == "downloading" and now - last_update < 0.2:
@@ -64,7 +94,29 @@ def download_audio(video_id, quality):
         "progress_hooks": [progress_hook],
     }
     with redirect_stdout(sys.stderr), yt_dlp.YoutubeDL(options) as downloader:
-        return downloader.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
+        try:
+            info = downloader.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
+        except DownloadError:
+            if rejected:
+                raise AudioUnavailable(rejected) from None
+            raise
+    if rejected:
+        raise AudioUnavailable(rejected)
+    return info
+
+
+def source_duration(source):
+    result = subprocess.run([
+        "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries",
+        "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(source),
+    ], capture_output=True, text=True)
+    try:
+        duration = float(result.stdout)
+    except ValueError:
+        duration = 0
+    if result.returncode or not math.isfinite(duration) or duration <= 0:
+        raise AudioUnavailable("youtube_duration_unavailable")
+    return duration
 
 
 def encode_mp3(source, quality, duration):
@@ -88,19 +140,27 @@ def encode_mp3(source, quality, duration):
 def main(video_id, quality):
     try:
         info = download_audio(video_id, quality)
-    except DownloadError:
+        sources = [path for path in Path(".").glob("source.*")
+                   if path.is_file() and path.suffix not in {".part", ".ytdl"}]
+        if not info or len(sources) != 1:
+            raise AudioUnavailable("youtube_audio_missing")
+        source = sources[0]
+        if source.stat().st_size > MAX_AUDIO:
+            raise AudioUnavailable("audio_too_large")
+        duration = info.get("duration") or source_duration(source)
+        if duration > max_duration(quality):
+            raise AudioUnavailable("audio_too_large")
+        encode_mp3(source, quality, duration)
+        size = Path("audio.mp3").stat().st_size
+        if size > MAX_AUDIO:
+            raise AudioUnavailable("audio_too_large")
+        if not size:
+            raise AudioUnavailable("youtube_audio_missing")
+    except DownloadError as error:
+        download_error(error, video_id)
         return 2
-    sources = list(Path(".").glob("source.*"))
-    if not info or len(sources) != 1 or sources[0].suffix in {".part", ".ytdl"}:
-        return 2
-    source = sources[0]
-    if source.stat().st_size > MAX_AUDIO:
-        return 3
-    encode_mp3(source, quality, info.get("duration"))
-    size = Path("audio.mp3").stat().st_size
-    if size > MAX_AUDIO:
-        return 3
-    if not size:
+    except AudioUnavailable as error:
+        publish("failed", code=error.code)
         return 2
     publish("ready", title=str(info.get("title") or video_id)[:250])
     return 0

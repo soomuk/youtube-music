@@ -57,6 +57,7 @@ let saveBusy = false, seekDragging = false;
 let fileTagQueue = Promise.resolve(), mp3Request;
 const artwork = new Map(), metadataPending = new Set();
 const connected = () => navigator.onLine;
+const renderAppURL = 'https://youtube-music-3tr9.onrender.com/';
 const mp3Quality = () => state.settings.mp3Quality === '128' ? '128' : '192';
 const repeatMode = () => state.settings.repeat || 'off';
 const isShuffle = () => Boolean(state.settings.shuffle);
@@ -960,7 +961,11 @@ async function saveYouTubeAudio(track,quality,{newTrack=false,youtubeConsent=fal
       closeDialog();
       selectTrack(saved.id,{intent:'audio',autoplay:true}).catch(report);
     });
-    actions.append(showSaved,play);
+    const exportFile = el('button','button','MP3 파일 받기');
+    exportFile.type = 'button';
+    exportFile.prepend(icon('download'));
+    exportFile.addEventListener('click',() => download(file,file.name));
+    actions.append(exportFile,showSaved,play);
     const complete = el('div','mp3-complete');
     const emblem = el('span','mp3-progress-icon');
     emblem.append(icon('check'));
@@ -975,12 +980,17 @@ async function saveYouTubeAudio(track,quality,{newTrack=false,youtubeConsent=fal
     if (controller.signal.aborted && controller.signal.reason !== 'timeout') return;
     const message = controller.signal.aborted ? '다운로드 시간이 초과되었습니다. 다시 시도하세요.' : errorText(error);
     if (active()) {
-      const retry = el('button','button primary','다시 시도');
-      retry.type = 'button';
-      retry.addEventListener('click',() => saveYouTubeAudio(track,quality,{newTrack,youtubeConsent}).catch(report));
-      body.append(retry);
+      let next;
+      if (error.code === 'missing_converter' && location.origin !== new URL(renderAppURL).origin) {
+        next = external('Render 앱 열기',renderAppURL,'button primary');
+      } else {
+        next = el('button','button primary','다시 시도');
+        next.type = 'button';
+        next.addEventListener('click',() => saveYouTubeAudio(track,quality,{newTrack,youtubeConsent}).catch(report));
+      }
+      body.append(next);
       dialogStatus(message);
-      retry.focus();
+      next.focus();
     } else toast(message);
   } finally {
     clearTimeout(timer);

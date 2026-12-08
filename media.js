@@ -1,6 +1,17 @@
 import { MAX_ART, MAX_AUDIO, clean, webURL, mediaName, inputLink, uid } from './data.js';
 
 const audioExtension = /\.(?:mp3|m4a|aac|wav|oga|ogg|opus|flac|webm|aif|aiff|mp4)$/i;
+const conversionErrors = {
+  converter_unavailable:'변환 서버에 필요한 프로그램이 설치되지 않았습니다. Render에서 Docker로 배포했는지 확인하세요.',
+  youtube_access_blocked:'YouTube가 변환 서버에 로그인이나 본인 확인을 요구해 이 영상의 음원을 가져오지 못했습니다.',
+  youtube_video_restricted:'YouTube에서 이 영상의 접근을 제한하고 있습니다. 로그인이나 영상 공개 상태를 확인하세요.',
+  youtube_rate_limited:'YouTube가 서버의 요청을 일시적으로 제한했습니다. 잠시 뒤 다시 시도하세요.',
+  youtube_format_unavailable:'변환 서버가 이 영상에서 사용할 수 있는 오디오 형식을 찾지 못했습니다.',
+  youtube_duration_unavailable:'받은 파일의 재생 시간을 확인할 수 없어 변환을 완료하지 못했습니다.',
+  youtube_live:'방송이 끝난 뒤 다시보기 영상으로 변환을 시도하세요.',
+  youtube_audio_missing:'YouTube에서 완전한 음원 파일을 받지 못했습니다. 잠시 뒤 다시 시도하세요.',
+  youtube_download_failed:'변환 서버가 YouTube에서 음원을 가져오지 못했습니다. Render의 Logs에서 MP3 conversion failed 줄을 확인하세요.'
+};
 export function validateFile(file) {
   if (!file?.size) throw new Error('비어 있는 파일은 추가할 수 없습니다.');
   if (!file.type.startsWith('audio/') && !audioExtension.test(file.name)) throw new Error('MP3 또는 브라우저가 지원하는 오디오 파일을 선택하세요.');
@@ -86,6 +97,11 @@ export async function fetchMP3(raw, signal) {
 }
 
 export async function fetchYouTubeMP3(endpoint, track, quality, title, signal, onProgress) {
+  const missingServer = () => Object.assign(
+    new Error('이 주소에 음원 변환 서버가 없습니다. Render의 앱 주소에서 다시 시도하세요.'),
+    {code:'missing_converter'}
+  );
+  if (endpoint.hostname.endsWith('.github.io')) throw missingServer();
   const options = {mode:'same-origin',credentials:'same-origin',redirect:'error',referrerPolicy:'same-origin',cache:'no-store'};
   const progressId = onProgress ? uid().replaceAll('-','') : undefined;
   const watcher = new AbortController();
@@ -120,20 +136,26 @@ export async function fetchYouTubeMP3(endpoint, track, quality, title, signal, o
     watcher.abort();
   }
   if (!response.ok) {
-    const missing = '이 주소에는 음원 변환 서버가 연결되어 있지 않습니다. 변환 서버가 연결된 Still Music 주소를 사용하세요.';
+    if ([404,405,501].includes(response.status)) throw missingServer();
+    if (response.headers.get('content-type')?.includes('application/json')) {
+      const error = await response.json().catch(() => null);
+      if (Object.hasOwn(conversionErrors,error?.code)) throw new Error(conversionErrors[error.code]);
+    }
     const messages = {
       401:'앱을 다시 열어 접근 권한을 확인하세요.',
       403:'앱을 다시 열어 접근 권한을 확인하세요.',
-      404:missing,
-      405:missing,
       413:'한 곡은 50 MB까지 저장할 수 있습니다.',
       422:'이 영상의 음원을 가져올 수 없습니다. 영상 공개 상태와 재생 시간을 확인하세요.',
       429:'변환 서버가 사용 중입니다. 잠시 뒤 다시 시도하세요.',
-      501:missing,
+      502:'변환 서버 또는 YouTube에서 오류가 발생했습니다. Render의 Logs에서 같은 시간의 오류를 확인하세요.',
       503:'변환 서비스를 사용할 수 없습니다. 잠시 뒤 다시 시도하세요.',
       504:'변환 시간이 초과되었습니다. 다시 시도하세요.'
     };
     throw new Error(messages[response.status] || 'MP3 변환에 실패했습니다. 다시 시도하세요.');
+  }
+  if (response.headers.get('content-type')?.includes('text/html')) {
+    response.body?.cancel().catch(() => {});
+    throw missingServer();
   }
   const header = response.headers.get('content-disposition') || '';
   const encoded = header.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
